@@ -1,0 +1,11 @@
+﻿<div class="card">
+    <div class="card-body">
+        <div>Subtotal: @Pedido.Subtotal.ToString("0.00")</div>
+        <div>Desconto: @Pedido.PercentualDesconto% (@Pedido.ValorDesconto.ToString("0.00"))</div>
+        <div><strong>Total: @Pedido.Total.ToString("0.00")</strong></div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public PedidoResponse Pedido { get; set; } = new(Guid.Empty, "EmEdicao", [], 0, 0, 0, 0);
+}

@@ -1,0 +1,141 @@
+﻿@page "/pedidos/{Id:guid}/editar"
+
+<h1>Editar pedido</h1>
+
+<p class="text-muted">Selecione novamente os itens do pedido e salve.</p>
+
+<ErrorMessage Message="@Error" />
+
+@if (Pedido == null && Error == null)
+{
+    <Loading />
+}
+else if (Pedido != null)
+{
+    @if (Pedido.Status == "Finalizado")
+    {
+        <div class="alert alert-warning">Pedido finalizado. Não é possível editar.</div>
+    }
+    else
+    {
+        <div class="row">
+            <div class="col-md-8">
+                <FormularioPedido 
+                    @ref="Form"
+                    OnSubmitItensIds="OnSubmit" 
+                    OnChange="OnPreview"
+                    IsSubmitting="@IsSubmitting" 
+                    ItensIdsIniciais="@(Pedido.Itens.Select(i => i.ItemCardapioId).ToList())" />
+            </div>
+            <div class="col-md-4">
+                <ResumoPreVisualizacao 
+                    Preview="@Preview" 
+                    IsLoading="@IsLoadingPreview" 
+                    Error="@PreviewError" 
+                    OnRemoveItem="OnRemoverItemDoResumo" />
+
+            </div>
+        </div>
+    }
+}
+
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    [Inject] private IPedidoService PedidoService { get; set; } = null!;
+    [Inject] private NavigationManager NavigationManager { get; set; } = null!;
+
+    private string? Error;
+    private bool IsSubmitting;
+    private PedidoResponse? Pedido;
+    private FormularioPedido Form = null!;
+
+    private PreVisualizarPedidoResponse? Preview;
+    private bool IsLoadingPreview;
+    private string? PreviewError;
+    private CancellationTokenSource? _previewCts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            Pedido = await PedidoService.ObterPorIdAsync(Id);
+            if (Pedido != null)
+            {
+                await OnPreview(Pedido.Itens.Select(i => i.ItemCardapioId).ToList());
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            Error = ex.Message;
+        }
+    }
+
+    private async Task OnPreview(List<Guid> itensIds)
+    {
+        if (itensIds.Count == 0)
+        {
+            Preview = null;
+            PreviewError = null;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        _previewCts?.Cancel();
+        _previewCts = new CancellationTokenSource();
+        var token = _previewCts.Token;
+
+        PreviewError = null;
+        IsLoadingPreview = true;
+
+        try
+        {
+            await Task.Delay(300, token);
+            Preview = await PedidoService.PreVisualizarAsync(new PreVisualizarPedidoRequest(itensIds), token);
+        }
+        catch (OperationCanceledException) { }
+        catch (HttpRequestException ex)
+        {
+            PreviewError = ex.Message;
+        }
+        catch (Exception)
+        {
+            PreviewError = "Não foi possível carregar o resumo.";
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested)
+                IsLoadingPreview = false;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OnSubmit(List<Guid> itensIds)
+
+    {
+        Error = null;
+        IsSubmitting = true;
+
+        try
+        {
+            var pedido = await PedidoService.AtualizarAsync(Id, new AtualizarPedidoRequest(itensIds));
+            NavigationManager.NavigateTo($"/pedidos/{pedido.Id}");
+        }
+        catch (HttpRequestException ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+
+    private async Task OnRemoverItemDoResumo(string categoriaTipo)
+    {
+        if (Form is not null)
+            await Form.RemoverItemPorTipoCategoria(categoriaTipo);
+    }
+}

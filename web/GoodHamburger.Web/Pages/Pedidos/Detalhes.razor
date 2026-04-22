@@ -1,0 +1,136 @@
+@page "/pedidos/{Id:guid}"
+@inject IPedidoService PedidoService
+
+<h1>Detalhes do pedido</h1>
+
+<SuccessMessage Message="@Success" />
+<ErrorMessage Message="@Error" />
+
+@if (IsLoading)
+{
+    <Loading />
+}
+else if (Pedido is not null)
+{
+    <h5>@Pedido.Id</h5>
+    <p><strong>Status:</strong> @Pedido.Status</p>
+
+    <ul class="list-group mb-3">
+        @foreach (var item in Pedido.Itens)
+        {
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                <span>@item.Nome (@item.Categoria) - @item.PrecoUnitario.ToString("0.00")</span>
+                @if (Pedido.Status == "EmEdicao")
+                {
+                    <button class="btn btn-sm btn-outline-danger"
+                            disabled="@IsSubmitting"
+                            @onclick="() => RemoverItem(item.PedidoItemId)">
+                        Remover
+                    </button>
+                }
+            </li>
+        }
+    </ul>
+
+    @if (Pedido.Status == "EmEdicao")
+    {
+        <button class="btn btn-success mb-3"
+                disabled="@IsSubmitting"
+                @onclick="FinalizarPedido">
+            Finalizar pedido
+        </button>
+    }
+
+    <ResumoPedido Pedido="Pedido" />
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private bool IsLoading = true;
+    private bool IsSubmitting;
+    private string? Error;
+    private string? Success;
+    private PedidoResponse? Pedido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await CarregarPedido();
+    }
+
+    private async Task CarregarPedido()
+    {
+        IsLoading = true;
+        Error = null;
+
+        try
+        {
+            Pedido = await PedidoService.ObterPorIdAsync(Id);
+        }
+        catch (Exception ex)
+        {
+            Error = ObterMensagemErro(ex);
+            Pedido = null;
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private async Task RemoverItem(Guid pedidoItemId)
+    {
+        if (Pedido is null)
+            return;
+
+        IsSubmitting = true;
+        Error = null;
+        Success = null;
+
+        try
+        {
+            Pedido = await PedidoService.RemoverItemAsync(Pedido.Id, pedidoItemId);
+            Success = "Item removido com sucesso.";
+        }
+        catch (Exception ex)
+        {
+            Error = ObterMensagemErro(ex);
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+
+    private async Task FinalizarPedido()
+    {
+        if (Pedido is null)
+            return;
+
+        IsSubmitting = true;
+        Error = null;
+        Success = null;
+
+        try
+        {
+            Pedido = await PedidoService.FinalizarAsync(Pedido.Id);
+            Success = "Pedido finalizado com sucesso.";
+        }
+        catch (Exception ex)
+        {
+            Error = ObterMensagemErro(ex);
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+
+    private static string ObterMensagemErro(Exception exception)
+        => exception switch
+        {
+            HttpRequestException http when !string.IsNullOrWhiteSpace(http.Message) => http.Message,
+            OperationCanceledException => "A operação foi cancelada.",
+            _ => "Não foi possível concluir a operação."
+        };
+}

@@ -1,0 +1,99 @@
+﻿@page "/pedidos/criar"
+@inject IPedidoService PedidoService
+
+<h1>Criar pedido</h1>
+
+<ErrorMessage Message="@Error" />
+
+<div class="row">
+    <div class="col-md-8">
+        <FormularioPedido @ref="Form" OnSubmitItensIds="OnSubmit" OnChange="OnPreview" IsSubmitting="@IsSubmitting" />
+    </div>
+    <div class="col-md-4">
+        <ResumoPreVisualizacao 
+            Preview="@Preview" 
+            IsLoading="@IsLoadingPreview" 
+            Error="@PreviewError" 
+            OnRemoveItem="OnRemoverItemDoResumo" />
+
+    </div>
+
+</div>
+
+@code {
+    private string? Error;
+    private bool IsSubmitting;
+    private FormularioPedido Form = null!;
+
+    private PreVisualizarPedidoResponse? Preview;
+
+    private bool IsLoadingPreview;
+    private string? PreviewError;
+    private CancellationTokenSource? _previewCts;
+
+    private async Task OnPreview(List<Guid> itensIds)
+    {
+        if (itensIds.Count == 0)
+        {
+            Preview = null;
+            PreviewError = null;
+            return;
+        }
+
+        _previewCts?.Cancel();
+        _previewCts = new CancellationTokenSource();
+        var token = _previewCts.Token;
+
+        PreviewError = null;
+        IsLoadingPreview = true;
+
+        try
+        {
+            // Pequeno delay para evitar chamadas excessivas (debounce manual simples)
+            await Task.Delay(300, token);
+            Preview = await PedidoService.PreVisualizarAsync(new PreVisualizarPedidoRequest(itensIds), token);
+        }
+        catch (OperationCanceledException) { /* Ignora se cancelado */ }
+        catch (HttpRequestException ex)
+        {
+            PreviewError = ex.Message;
+        }
+        catch (Exception)
+        {
+            PreviewError = "Não foi possível carregar o resumo.";
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested)
+                IsLoadingPreview = false;
+        }
+    }
+
+    private async Task OnSubmit(List<Guid> itensIds)
+    {
+        Error = null;
+        IsSubmitting = true;
+
+        try
+        {
+            var pedido = await PedidoService.CriarAsync(new CriarPedidoRequest(itensIds));
+            NavigationManager.NavigateTo($"/pedidos/{pedido.Id}");
+        }
+        catch (HttpRequestException ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+
+    private async Task OnRemoverItemDoResumo(string categoriaTipo)
+    {
+        if (Form is not null)
+            await Form.RemoverItemPorTipoCategoria(categoriaTipo);
+    }
+
+    [Inject] private NavigationManager NavigationManager { get; set; } = null!;
+}

@@ -1,0 +1,94 @@
+﻿@inject ICardapioService CardapioService
+
+@if (IsLoading)
+{
+    <Loading />
+}
+else
+{
+    <EditForm Model="Model" OnValidSubmit="OnSubmit">
+        <DataAnnotationsValidator />
+
+        @foreach (var categoria in Cardapio.Categorias)
+        {
+            <div class="mb-3">
+                <label class="form-label">@categoria.Nome</label>
+                <select class="form-select" 
+                        value="@(Selecoes.TryGetValue(categoria.Tipo, out var id) ? id : "")"
+                        disabled="@IsSubmitting" 
+                        @onchange="async (e) => await OnSelectAsync(categoria.Tipo, e.Value?.ToString())">
+                    <option value="">0 itens (remover da categoria)</option>
+                    @foreach (var item in categoria.Itens.Where(i => i.Ativo))
+                    {
+                        <option value="@item.Id">@item.Nome (@item.Preco.ToString("0.00"))</option>
+                    }
+                </select>
+            </div>
+        }
+
+        <button class="btn btn-primary" type="submit" disabled="@IsSubmitting">@(IsSubmitting ? "Salvando..." : "Salvar")</button>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public EventCallback<List<Guid>> OnSubmitItensIds { get; set; }
+    [Parameter] public EventCallback<List<Guid>> OnChange { get; set; }
+    [Parameter] public bool IsSubmitting { get; set; }
+    [Parameter] public List<Guid>? ItensIdsIniciais { get; set; }
+
+    private bool IsLoading = true;
+    private CardapioResponse Cardapio = new([]);
+
+    private readonly Dictionary<string, Guid> Selecoes = new();
+
+    private object Model = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Cardapio = await CardapioService.ObterAsync();
+
+        if (ItensIdsIniciais != null && ItensIdsIniciais.Any())
+        {
+            var idsSet = ItensIdsIniciais.ToHashSet();
+            foreach (var cat in Cardapio.Categorias)
+            {
+                var item = cat.Itens.FirstOrDefault(i => idsSet.Contains(i.Id));
+                if (item != null)
+                {
+                    Selecoes[cat.Tipo] = item.Id;
+                }
+            }
+        }
+
+        IsLoading = false;
+    }
+
+    private async Task OnSelectAsync(string tipoCategoria, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            Selecoes.Remove(tipoCategoria);
+            await OnChange.InvokeAsync(Selecoes.Values.ToList());
+            return;
+        }
+
+        if (Guid.TryParse(value, out var id))
+            Selecoes[tipoCategoria] = id;
+
+        await OnChange.InvokeAsync(Selecoes.Values.ToList());
+    }
+
+    public async Task RemoverItemPorTipoCategoria(string tipoCategoria)
+    {
+        Selecoes.Remove(tipoCategoria);
+        await OnChange.InvokeAsync(Selecoes.Values.ToList());
+        StateHasChanged();
+    }
+
+    private async Task OnSubmit()
+
+    {
+        var ids = Selecoes.Values.ToList();
+        await OnSubmitItensIds.InvokeAsync(ids);
+    }
+}

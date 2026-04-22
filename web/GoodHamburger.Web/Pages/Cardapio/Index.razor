@@ -1,0 +1,309 @@
+﻿@page "/cardapio"
+@page "/cardapio/{Id:guid}"
+@inject ICardapioService CardapioService
+@inject IPedidoService PedidoService
+@inject CarrinhoStateService CarrinhoState
+@inject NavigationManager NavigationManager
+
+<h1>@PaginaTitulo</h1>
+
+<SuccessMessage Message="@Success" />
+<ErrorMessage Message="@Error" />
+@if (PedidoFinalizado)
+{
+    <div class="alert alert-warning">Pedido finalizado. Edição desabilitada.</div>
+}
+
+@if (IsLoading)
+{
+    <Loading />
+}
+else
+{
+    <div class="menu-layout">
+        <div>
+            @foreach (var categoria in Cardapio.Categorias)
+            {
+                <h3 class="mb-3">@categoria.Nome</h3>
+
+                @foreach (var item in categoria.Itens.Where(i => i.Ativo))
+                {
+                    var itemSelecionado = Carrinho.TryGetValue(categoria.Tipo, out var c) && c.Id == item.Id;
+
+                    <article class="menu-line">
+                        <div class="menu-id">#@item.Nome.Substring(0, Math.Min(2, item.Nome.Length)).ToUpperInvariant()</div>
+
+                        <div class="menu-avatar">@item.Nome.Substring(0, 1).ToUpperInvariant()</div>
+
+                        <div class="menu-info">
+                            <div class="menu-name">@item.Nome</div>
+                            <div class="menu-subtitle">Categoria: @categoria.Nome</div>
+                        </div>
+
+                        <div class="menu-tags">
+                            <span class="menu-tag">@categoria.Nome</span>
+                            <span class="menu-tag">Disponível</span>
+                        </div>
+
+                        <div class="menu-price">R$ @item.Preco.ToString("0.00")</div>
+
+                        <button class="btn btn-sm @(itemSelecionado ? "btn-success" : "btn-dark")"
+                                type="button"
+                                disabled="@(IsSubmitting || PedidoFinalizado)"
+                                @onclick="() => AdicionarAoCarrinho(categoria.Tipo, categoria.Nome, item)">
+                            @(itemSelecionado ? "Adicionado" : "Adicionar")
+                        </button>
+                    </article>
+                }
+            }
+        </div>
+
+        <aside class="cart-panel">
+            <h4>Seu Pedido (@Carrinho.Count)</h4>
+
+            @if (Carrinho.Count == 0)
+            {
+                <div class="text-muted text-center py-4">
+                    <i class="bi bi-cart3 fs-1 d-block mb-2"></i>
+                    Nenhum item selecionado.
+                </div>
+            }
+            else
+            {
+                <div class="cart-items mb-3">
+                    @foreach (var item in Carrinho.Values)
+                    {
+                        <div class="cart-line mb-2">
+                            <div class="flex-grow-1">
+                                <div class="fw-bold">@item.Nome</div>
+                                <div class="text-muted small">@item.CategoriaNome</div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span>R$ @item.Preco.ToString("0.00")</span>
+                                <button class="btn btn-sm btn-outline-danger border-0" type="button" disabled="@PedidoFinalizado" @onclick="() => RemoverDoCarrinho(item.CategoriaTipo)">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <ResumoPreVisualizacao 
+                    Preview="@Preview" 
+                    IsLoading="@IsLoadingPreview" 
+                    Error="@PreviewError" 
+                    OnRemoveItem="RemoverDoCarrinho" />
+
+            }
+
+            <div class="mt-4">
+                <button class="btn btn-primary btn-lg w-100 shadow-sm"
+                        type="button"
+                        disabled="@(Carrinho.Count == 0 || IsSubmitting || PedidoFinalizado)"
+                        @onclick="FinalizarPedido">
+                    @if (IsSubmitting)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                        <span>Enviando...</span>
+                    }
+                    else
+                    {
+                        <i class="bi bi-check-circle me-2"></i>
+                        <span>@(Id.HasValue ? "Salvar Alterações" : "Confirmar Pedido")</span>
+                    }
+                </button>
+            </div>
+        </aside>
+    </div>
+}
+@code {
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    private bool IsLoading = true;
+    private bool IsSubmitting;
+    private string? Error;
+    private string? Success;
+    private CardapioResponse Cardapio = new([]);
+    private string PaginaTitulo => Id.HasValue ? "Editar Pedido" : "Escolha seu Burger";
+    private bool PedidoFinalizado;
+    private string ContextoCarrinho => Id.HasValue ? $"pedido:{Id.Value}" : "pedido:novo";
+
+    private readonly Dictionary<string, CarrinhoItem> Carrinho = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            Cardapio = await CardapioService.ObterAsync();
+            RestaurarCarrinhoDoEstado();
+
+            if (Id.HasValue)
+            {
+                var pedido = await PedidoService.ObterPorIdAsync(Id.Value);
+                PedidoFinalizado = pedido.Status == "Finalizado";
+
+                if (Carrinho.Count == 0)
+                {
+                    foreach (var item in pedido.Itens)
+                    {
+                        var categoria = Cardapio.Categorias.FirstOrDefault(c => c.Itens.Any(i => i.Id == item.ItemCardapioId));
+                        if (categoria != null)
+                        {
+                            Carrinho[categoria.Tipo] = new CarrinhoItem(item.ItemCardapioId, categoria.Tipo, item.Nome, item.PrecoUnitario, categoria.Nome);
+                        }
+                    }
+
+                    PersistirCarrinhoNoEstado();
+                }
+
+                await OnPreview();
+            }
+            else if (Carrinho.Count > 0)
+            {
+                await OnPreview();
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private void AdicionarAoCarrinho(string categoriaTipo, string categoriaNome, CardapioItemResponse item)
+    {
+        Error = null;
+
+        var substituiu = Carrinho.ContainsKey(categoriaTipo);
+        Carrinho[categoriaTipo] = new CarrinhoItem(item.Id, categoriaTipo, item.Nome, item.Preco, categoriaNome);
+
+        Success = substituiu
+            ? $"{item.Nome} substituiu o item anterior da categoria {categoriaNome}."
+            : $"{item.Nome} adicionado ao carrinho.";
+
+        PersistirCarrinhoNoEstado();
+        _ = OnPreview();
+        StateHasChanged();
+    }
+
+    private void RemoverDoCarrinho(string categoriaTipo)
+    {
+        if (Carrinho.Remove(categoriaTipo))
+        {
+            Success = "Item removido do carrinho.";
+            PersistirCarrinhoNoEstado();
+            _ = OnPreview();
+        }
+
+        StateHasChanged();
+    }
+
+    private PreVisualizarPedidoResponse? Preview;
+    private bool IsLoadingPreview;
+    private string? PreviewError;
+    private CancellationTokenSource? _previewCts;
+
+    private async Task OnPreview()
+    {
+        var ids = Carrinho.Values.Select(x => x.Id).ToList();
+
+        if (ids.Count == 0)
+        {
+            Preview = null;
+            PreviewError = null;
+            return;
+        }
+
+        _previewCts?.Cancel();
+        _previewCts = new CancellationTokenSource();
+        var token = _previewCts.Token;
+
+        PreviewError = null;
+        IsLoadingPreview = true;
+
+        try
+        {
+            await Task.Delay(300, token);
+            Preview = await PedidoService.PreVisualizarAsync(new PreVisualizarPedidoRequest(ids), token);
+        }
+        catch (OperationCanceledException) { }
+        catch (HttpRequestException ex)
+        {
+            PreviewError = ex.Message;
+        }
+        catch (Exception)
+        {
+            PreviewError = "Não foi possível calcular o desconto.";
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested)
+                IsLoadingPreview = false;
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task FinalizarPedido()
+    {
+        try
+        {
+            Error = null;
+            Success = null;
+            IsSubmitting = true;
+
+            var ids = Carrinho.Values.Select(x => x.Id).ToList();
+
+            if (Id.HasValue)
+            {
+                await PedidoService.AtualizarAsync(Id.Value, new AtualizarPedidoRequest(ids));
+                CarrinhoState.Limpar(ContextoCarrinho);
+                NavigationManager.NavigateTo($"/pedidos");
+            }
+            else
+            {
+                var request = new CriarPedidoRequest(ids);
+                var pedido = await PedidoService.CriarAsync(request);
+                Carrinho.Clear();
+                CarrinhoState.Limpar(ContextoCarrinho);
+                NavigationManager.NavigateTo($"/pedidos");
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            Error = string.IsNullOrWhiteSpace(ex.Message)
+                ? "Não foi possível processar o pedido."
+                : ex.Message;
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+
+    private void RestaurarCarrinhoDoEstado()
+    {
+        var estado = CarrinhoState.Obter(ContextoCarrinho);
+        if (estado.Count == 0)
+            return;
+
+        Carrinho.Clear();
+        foreach (var item in estado)
+        {
+            Carrinho[item.CategoriaTipo] = new CarrinhoItem(item.ItemId, item.CategoriaTipo, item.Nome, item.Preco, item.CategoriaNome);
+        }
+    }
+
+    private void PersistirCarrinhoNoEstado()
+    {
+        CarrinhoState.Salvar(
+            ContextoCarrinho,
+            Carrinho.Values.Select(x => new CarrinhoItemState(x.CategoriaTipo, x.Id, x.Nome, x.Preco, x.CategoriaNome)));
+    }
+
+    private sealed record CarrinhoItem(Guid Id, string CategoriaTipo, string Nome, decimal Preco, string CategoriaNome);
+}

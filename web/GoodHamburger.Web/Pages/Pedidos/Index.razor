@@ -1,0 +1,74 @@
+@page "/pedidos"
+@inject IPedidoService PedidoService
+
+<h1>Histórico de Pedidos</h1>
+
+<SuccessMessage Message="@Success" />
+<ErrorMessage Message="@Error" />
+
+<p><a class="btn btn-primary shadow-sm" href="/cardapio"><i class="bi bi-plus-lg me-1"></i> Novo Pedido</a></p>
+
+@if (IsLoading)
+{
+    <Loading />
+}
+else
+{
+    <ListaPedidos Pedidos="Pedidos" OnDelete="RemoverPedido" OnViewDetails="VerDetalhes" />
+}
+
+<VisualizadorPedidoModal 
+    Exibir="@ExibirModal" 
+    Pedido="@PedidoSelecionado" 
+    OnClose="FecharModal" />
+
+@code {
+    private bool IsLoading = true;
+    private string? Success;
+    private string? Error;
+    private List<PedidoResponse> Pedidos = [];
+
+    private bool ExibirModal;
+    private PedidoResponse? PedidoSelecionado;
+
+    private void VerDetalhes(PedidoResponse pedido)
+    {
+        PedidoSelecionado = pedido;
+        ExibirModal = true;
+    }
+
+    private void FecharModal()
+    {
+        ExibirModal = false;
+        PedidoSelecionado = null;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Recarregar();
+        IsLoading = false;
+    }
+
+    private async Task RemoverPedido(Guid pedidoId)
+    {
+        try
+        {
+            Error = null;
+            Success = null;
+
+            await PedidoService.RemoverAsync(pedidoId);
+            await Recarregar();
+
+            Success = "Pedido removido com sucesso.";
+        }
+        catch (HttpRequestException ex)
+        {
+            Error = ex.Message;
+        }
+    }
+
+    private async Task Recarregar()
+    {
+        Pedidos = await PedidoService.ObterTodosAsync();
+    }
+}

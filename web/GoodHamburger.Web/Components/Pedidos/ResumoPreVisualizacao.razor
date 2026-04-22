@@ -1,0 +1,83 @@
+﻿@using GoodHamburger.Web.Models.Responses
+
+<div class="card bg-light mt-3">
+    <div class="card-header">
+        <h5 class="mb-0">Resumo da Seleção</h5>
+    </div>
+    <div class="card-body">
+        @if (IsLoading)
+        {
+            <div class="text-center">
+                <div class="spinner-border spinner-border-sm" role="status">
+                    <span class="visually-hidden">Calculando...</span>
+                </div>
+                <span class="ms-2">Calculando resumo...</span>
+            </div>
+        }
+        else if (Error != null)
+        {
+            <div class="alert alert-warning py-2 mb-0">
+                <i class="bi bi-exclamation-triangle"></i> @Error
+            </div>
+        }
+        else if (Preview != null && Preview.Itens.Any())
+        {
+            <ul class="list-group list-group-flush mb-3">
+                @foreach (var item in Preview.Itens)
+                {
+                    <li class="list-group-item d-flex justify-content-between align-items-center bg-transparent px-0">
+                        <div class="d-flex align-items-center">
+                            <button class="btn btn-sm btn-outline-danger border-0 rounded-circle me-2 d-flex align-items-center justify-content-center" 
+                                    style="width: 24px; height: 24px;"
+                                    type="button" 
+                                    @onclick="() => OnRemoveItem.InvokeAsync(item.CategoriaTipo)"
+                                    title="Remover item">
+                                <i class="bi bi-x fs-6"></i>
+                            </button>
+
+                            <div>
+                                @item.Nome
+                                <span class="badge bg-secondary ms-1">@item.Categoria</span>
+                            </div>
+                        </div>
+                        <span>R$ @item.PrecoUnitario.ToString("0.00")</span>
+                    </li>
+                }
+            </ul>
+
+
+            <div class="d-flex justify-content-between mb-1">
+                <span>Subtotal:</span>
+                <span>R$ @Preview.Subtotal.ToString("0.00")</span>
+            </div>
+
+            @if (Preview.PercentualDesconto > 0)
+            {
+                <div class="d-flex justify-content-between text-success mb-1">
+                    <span>Desconto (@Preview.PercentualDesconto%):</span>
+                    <span>- R$ @Preview.ValorDesconto.ToString("0.00")</span>
+                </div>
+            }
+
+            <hr />
+
+            <div class="d-flex justify-content-between">
+                <strong>Total Final:</strong>
+                <strong>R$ @Preview.Total.ToString("0.00")</strong>
+            </div>
+        }
+        else
+        {
+            <div class="text-muted text-center italic">
+                Selecione itens para ver o resumo.
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public PreVisualizarPedidoResponse? Preview { get; set; }
+    [Parameter] public bool IsLoading { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback<string> OnRemoveItem { get; set; }
+}
