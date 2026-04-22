@@ -1,4 +1,3 @@
-````md
 # Good Hamburger 🍔
 
 Sistema desenvolvido para registrar e gerenciar pedidos da lanchonete **Good Hamburger**, com foco em:
@@ -23,7 +22,6 @@ graph TD
     INFRA[Infrastructure Layer] --> REPO
     INFRA --> DB[(Database)]
 ```
-````
 
 ---
 
