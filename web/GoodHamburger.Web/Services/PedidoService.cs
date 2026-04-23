@@ -57,25 +57,18 @@ public sealed class PedidoService(HttpClient http) : IPedidoService
 
     private static async Task<string?> TryReadApiErrorAsync(HttpResponseMessage resp, CancellationToken cancellationToken)
     {
-        try
-        {
-            var payload = await resp.Content.ReadFromJsonAsync<ApiErrorResponse>(cancellationToken: cancellationToken);
-            if (!string.IsNullOrWhiteSpace(payload?.Erro))
-                return payload.Erro;
+        var payload = await resp.Content.ReadFromJsonAsync<ApiErrorResponse>(cancellationToken: cancellationToken);
+        if (!string.IsNullOrWhiteSpace(payload?.Erro))
+            return payload.Erro;
 
-            if (!string.IsNullOrWhiteSpace(payload?.Mensagem))
-                return payload.Mensagem;
+        if (!string.IsNullOrWhiteSpace(payload?.Mensagem))
+            return payload.Mensagem;
 
-            if (!string.IsNullOrWhiteSpace(payload?.Detail))
-                return payload.Detail;
+        if (!string.IsNullOrWhiteSpace(payload?.Detail))
+            return payload.Detail;
 
-            if (!string.IsNullOrWhiteSpace(payload?.Title))
-                return payload.Title;
-        }
-        catch
-        {
-            // ignora parse json e tenta texto cru
-        }
+        if (!string.IsNullOrWhiteSpace(payload?.Title))
+            return payload.Title;
 
         var raw = await resp.Content.ReadAsStringAsync(cancellationToken);
         return string.IsNullOrWhiteSpace(raw) ? null : raw;

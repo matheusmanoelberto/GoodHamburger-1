@@ -49,11 +49,12 @@
 
         try
         {
-            // Pequeno delay para evitar chamadas excessivas (debounce manual simples)
             await Task.Delay(300, token);
             Preview = await PedidoService.PreVisualizarAsync(new PreVisualizarPedidoRequest(itensIds), token);
         }
-        catch (OperationCanceledException) { /* Ignora se cancelado */ }
+        catch (OperationCanceledException)
+        {
+        }
         catch (HttpRequestException ex)
         {
             PreviewError = ex.Message;

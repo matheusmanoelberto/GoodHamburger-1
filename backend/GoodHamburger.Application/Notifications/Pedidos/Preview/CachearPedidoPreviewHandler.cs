@@ -24,7 +24,6 @@ public sealed class CachearPedidoPreviewHandler(
         }
         catch (Exception ex)
         {
-            // O cache falhar não deve impedir a experiência do usuário, então apenas logamos o erro
             logger.LogError(ex, "Erro ao tentar cachear o preview do pedido {PreviewId}.", notification.PreviewId);
         }
     }

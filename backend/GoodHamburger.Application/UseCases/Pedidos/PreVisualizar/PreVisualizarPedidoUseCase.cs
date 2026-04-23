@@ -25,7 +25,6 @@ public sealed class PreVisualizarPedidoUseCase(
         if (itens.Any(i => !i.Ativo))
             throw new ItemCardapioInvalidoException("Item do cardápio está inativo.");
 
-        // Criamos o pedido apenas em memória para usar sua inteligência de cálculo e validação
         var pedido = new Pedido(Guid.NewGuid(), itens);
 
         var resumo = pedido.ObterResumoPreco();
@@ -44,8 +43,6 @@ public sealed class PreVisualizarPedidoUseCase(
             resumo.ValorDesconto.Valor,
             resumo.Total.Valor);
 
-        // Disparamos a notificação para cacheamento (efeito colateral)
-        // Usamos Publish (Notification) do MediatR para ser assíncrono e não travar o retorno do preview
         await mediator.Publish(new PedidoPreviewGeradoNotification(Guid.NewGuid(), response), cancellationToken);
 
         return response;
